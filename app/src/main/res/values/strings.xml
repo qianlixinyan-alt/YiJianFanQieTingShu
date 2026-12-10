@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">番茄接力</string>
+    <string name="access_label">番茄接力 · 界面操作</string>
+    <string name="access_desc">用于在番茄小说里自动完成「导入本地书」并点开「开启自动阅读」。只在点击悬浮球后运行，不采集任何内容。</string>
+</resources>
