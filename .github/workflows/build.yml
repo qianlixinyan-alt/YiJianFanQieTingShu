@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -20,26 +23,19 @@ jobs:
       - name: Locate Android SDK
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          echo "SDK=$SDK" >> $GITHUB_ENV
           echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
-          echo "--- SDK dir ---"
-          ls "$SDK" || true
-          echo "--- cmdline-tools ---"
-          ls "$SDK/cmdline-tools" || true
 
       - name: Install platform 35
         run: |
-          SDKM=$(find "$SDK" -maxdepth 5 -name sdkmanager -type f 2>/dev/null | head -1)
-          echo "sdkmanager = $SDKM"
+          SDKM=$(find "$ANDROID_HOME" -maxdepth 5 -name sdkmanager -type f 2>/dev/null | head -1)
           if [ -z "$SDKM" ]; then
-            echo "没找到 sdkmanager，改为下载 cmdline-tools"
-            mkdir -p "$SDK/cmdline-tools"
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
             cd /tmp
             curl -sSLo tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
             unzip -q tools.zip -d /tmp/ct
-            mv /tmp/ct/cmdline-tools "$SDK/cmdline-tools/latest"
-            SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            mv /tmp/ct/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+            SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           fi
           yes | "$SDKM" --licenses > /dev/null 2>&1 || true
           "$SDKM" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
@@ -54,23 +50,30 @@ jobs:
           set -o pipefail
           gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
 
-      - name: Report build errors
+      - name: Pack log
         if: always()
         run: |
           LOG="$RUNNER_TEMP/build.log"
           {
-            echo "### 编译输出尾部"
-            echo '```'
-            if [ -f "$LOG" ]; then
-              echo "--- 关键行 ---"
-              grep -nE "^e: |^w: |error:|error;|FAILURE:|What went wrong|Caused by|Execution failed|Could not|Unresolved|Type mismatch|None of the following" "$LOG" | head -60 || true
-              echo "--- 最后 50 行 ---"
-              tail -50 "$LOG"
-            else
-              echo "没有 build.log"
-            fi
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "time: $(date -u)"
+            echo
+            echo "## key lines"
+            grep -nE "^e: |^w: .*error|error:|FAILURE:|What went wrong|Caused by|Execution failed|Unresolved|Type mismatch|Cannot|None of the following|required:" "$LOG" 2>/dev/null | head -120 || echo "(none)"
+            echo
+            echo "## tail 80"
+            tail -80 "$LOG" 2>/dev/null || echo "(no log file)"
+          } > ci-log.md
+          wc -c ci-log.md
+
+      - name: Publish log to ci-log branch
+        if: always()
+        run: |
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git checkout -B ci-log
+          git add -f ci-log.md
+          git commit -m "ci log" || echo "nothing to commit"
+          git push -f origin ci-log || echo "push failed"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
