@@ -160,7 +160,59 @@ class Runner(private val ctx: Context) {
         return importAndPlay()
     }
 
-    // ---------------- 捷径：把文件直接扔给番茄 ----------------
+    // ---------------- 首选取路：直接用文件本身的 URI 交给番茄 ----------------
+
+    /**
+     * 番茄的「从本机导入」接收的就是 externalstorage.documents 的 URI，
+     * 所以把文件自己的 URI 用 ACTION_VIEW 发过去，番茄一定能读。
+     * 比走 FileProvider 可靠，而且省掉「书架→⋯→导入图书→从本机导入」五步。
+     */
+    private suspend fun tryOpenWithFile(): Boolean {
+        val f = Store.newestTxt(ctx) ?: return false
+        val uri = f.uri
+        val pkg = Store.readerPkg(ctx)
+        try {
+            ctx.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: Throwable) {
+        }
+
+        val i = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "text/plain")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            clipData = android.content.ClipData.newRawUri("", uri)
+        }
+        return try {
+            ctx.startActivity(i)
+            var ok = await(4000) { AccessService.ready()?.foregroundPackage() == pkg }
+            if (!ok) {
+                Logs.i("· 没直接进番茄，看看是不是弹了「打开方式」")
+                ok = clickAppInChooser(pkg)
+            }
+            Logs.i(if (ok) "✓ 番茄已接管文件（直开）" else "· 直开失败")
+            ok
+        } catch (e: Throwable) {
+            Logs.i("· 直开不可用：${e.message}")
+            false
+        }
+    }
+
+    /** 系统弹「打开方式」选择器时，点番茄那一项 */
+    private suspend fun clickAppInChooser(pkg: String): Boolean {
+        val s = AccessService.ready() ?: return false
+        val hit = await(3000) {
+            val svc = AccessService.ready() ?: return@await false
+            svc.clickExact("番茄免费小说") || svc.clickExact("番茄小说")
+        }
+        if (hit) {
+            delay(2500)
+            return AccessService.ready()?.foregroundPackage() == pkg
+        }
+        val n = AccessService.ready()?.findContains("番茄") ?: return false
+        Logs.i("· 按包含「番茄」的节点点击")
+        return AccessService.ready()?.tapBounds(n) == true
+    }
+
+    // ---------------- 兜底：复制到自己缓存再用 FileProvider ----------------
 
     private suspend fun tryDirectShare(): Boolean {
         val f = Store.newestTxt(ctx) ?: return false
@@ -247,6 +299,11 @@ class Runner(private val ctx: Context) {
         val fileName = f.name ?: return false
         val bookName = fileName.removeSuffix(".txt").removeSuffix(".TXT")
         Logs.i("—— 目标：$fileName")
+
+        if (tryOpenWithFile()) {
+            Store.setLastBook(ctx, bookName)
+            return playSteps()
+        }
 
         if (tryDirectShare()) {
             Store.setLastBook(ctx, bookName)
