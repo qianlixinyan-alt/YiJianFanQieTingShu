@@ -71,6 +71,25 @@ class Runner(private val ctx: Context) {
         return true
     }
 
+    /** 书架右上角那个 ⋯：没有文字也没有描述，只有 id=e8i，备用比例坐标 0.956,0.0365 */
+    private suspend fun clickMore(): Boolean {
+        val byId = await(4000) { AccessService.ready()?.clickByViewIdSuffix("e8i") == true }
+        if (byId) {
+            Logs.i("✓ 点击右上角「更多」（viewId=e8i）")
+            return true
+        }
+        Logs.i("· viewId 未命中，按比例坐标点右上角")
+        AccessService.ready()?.tapRatio(0.956f, 0.0365f)
+        delay(1100)
+        return true
+    }
+
+    /** 是否停在番茄的书架/主页面（底部有「书城」），用来判断导入后有没有自动打开书 */
+    private fun onShelf(): Boolean {
+        val s = AccessService.ready() ?: return false
+        return s.findExact("书城") != null
+    }
+
     // ---------------- 捷径：把文件直接扔给番茄 ----------------
 
     private suspend fun tryDirectShare(): Boolean {
@@ -171,8 +190,8 @@ class Runner(private val ctx: Context) {
         Logs.i("—— 走导入流程")
         clickText("书架", 4000)
         delay(1000)
-        clickByTextOrTap(listOf("更多", "菜单", "⋯"), 0.965f, 0.03f, "顶部右侧更多")
-        delay(1000)
+        if (!clickMore()) return false
+        delay(1100)
         if (!clickText("导入图书", 6000)) return false
         delay(900)
         if (!clickText("从本机导入", 6000)) return false
@@ -186,13 +205,21 @@ class Runner(private val ctx: Context) {
         if (!waitReader(30000)) return false
         delay(3500)
 
-        if (!clickText(bookName, 5000)) {
-            Logs.i("· 书架上没直接点中书名，切「本地书」再试")
-            clickText("本地书", 5000)
-            delay(1300)
-            if (!clickText(bookName, 7000)) return false
+        if (onShelf()) {
+            Logs.i("· 导入后停在书架，准备打开新书")
+            if (!clickText(bookName, 5000)) {
+                Logs.i("· 没直接命中书名，切「本地书」再试")
+                clickText("本地书", 5000)
+                delay(1400)
+                if (!clickText(bookName, 7000)) {
+                    Logs.i("✗ 书架上找不到「$bookName」，书名可能和文件名不一致")
+                    return false
+                }
+            }
+            delay(2200)
+        } else {
+            Logs.i("· 番茄已自动打开该书，直接进入开听")
         }
-        delay(2200)
         Store.setLastBook(ctx, bookName)
         return playSteps()
     }

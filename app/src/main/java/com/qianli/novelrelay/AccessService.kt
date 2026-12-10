@@ -52,7 +52,39 @@ class AccessService : AccessibilityService() {
 
     fun clickExact(text: String): Boolean {
         val n = findExact(text) ?: return false
-        return clickNode(n)
+        if (clickNode(n)) return true
+        return tapBounds(n)
+    }
+
+    /**
+     * 按 viewId 精确点击。番茄的图标按钮没有文字也没有 contentDescription，
+     * 只有混淆过的 id（比如书架右上角那个就是 e8i），这是唯一的精确入口。
+     */
+    fun clickByViewIdSuffix(suffix: String): Boolean {
+        val root = root() ?: return false
+        val pkg = foregroundPackage() ?: return false
+        val nodes = try {
+            root.findAccessibilityNodeInfosByViewId("$pkg:id/$suffix").orEmpty()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        val n = nodes.firstOrNull() ?: return false
+        if (clickNode(n)) return true
+        return tapBounds(n)
+    }
+
+    /** 不依赖 clickable，直接按节点屏幕坐标注入点击 */
+    fun tapBounds(node: AccessibilityNodeInfo): Boolean {
+        val r = android.graphics.Rect()
+        node.getBoundsInScreen(r)
+        if (r.width() <= 0 || r.height() <= 0) return false
+        tap(r.exactCenterX(), r.exactCenterY())
+        return true
+    }
+
+    fun tapExact(text: String): Boolean {
+        val n = findExact(text) ?: return false
+        return tapBounds(n)
     }
 
     /** 节点本身不可点击时，向上找最近的 clickable 祖先 */
