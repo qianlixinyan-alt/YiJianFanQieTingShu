@@ -50,6 +50,7 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         Logs.init(this)
+        Crash.install(this)
         startForegroundCompat()
         wm = getSystemService(WindowManager::class.java)
         buildBall()

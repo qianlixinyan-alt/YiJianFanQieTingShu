@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Logs.init(this)
+        Crash.install(this)
         setContentView(buildUi())
         askNotifIfNeeded()
     }
@@ -34,7 +35,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
-        showLog(Logs.tail())
+        showLog(readLogs())
     }
 
     private fun buildUi(): ScrollView {
@@ -108,8 +109,17 @@ class MainActivity : Activity() {
             text = "清空日志"
             setOnClickListener {
                 Logs.clear()
+                try {
+                    File(filesDir, "crash.log").delete()
+                    File(filesDir, "relay.log").delete()
+                } catch (_: Throwable) {
+                }
                 showLog("")
             }
+        })
+        row2.addView(Button(this).apply {
+            text = "复制日志"
+            setOnClickListener { copyLogs() }
         })
         root.addView(row2)
 
@@ -239,7 +249,39 @@ class MainActivity : Activity() {
             }
             Logs.i("检测结果：共 ${list.size} 个")
         }
-        showLog(Logs.tail())
+        showLog(readLogs())
+    }
+
+    /** 从磁盘读日志：relay.log 是运行记录，crash.log 是崩溃堆栈 */
+    private fun readLogs(): String {
+        val sb = StringBuilder()
+        val relay = File(filesDir, "relay.log")
+        if (relay.exists()) {
+            sb.append(relay.readTextSafely().takeLast(6000))
+        }
+        val crash = File(filesDir, "crash.log")
+        if (crash.exists()) {
+            sb.append("\n\n========== 崩溃堆栈 ==========\n")
+            sb.append(crash.readTextSafely().takeLast(6000))
+        }
+        return sb.toString()
+    }
+
+    private fun File.readTextSafely(): String = try {
+        readText()
+    } catch (e: Throwable) {
+        "读取失败：${e.message}"
+    }
+
+    private fun copyLogs() {
+        val text = readLogs().ifBlank { "(暂无日志)" }
+        try {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("relaylog", text))
+            toast("日志已复制到剪贴板")
+        } catch (e: Throwable) {
+            toast("复制失败：${e.message}")
+        }
     }
 
     private fun showDump() {
