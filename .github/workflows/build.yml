@@ -50,7 +50,27 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Report build errors
+        if: always()
+        run: |
+          LOG="$RUNNER_TEMP/build.log"
+          {
+            echo "### 编译输出尾部"
+            echo '```'
+            if [ -f "$LOG" ]; then
+              echo "--- 关键行 ---"
+              grep -nE "^e: |^w: |error:|error;|FAILURE:|What went wrong|Caused by|Execution failed|Could not|Unresolved|Type mismatch|None of the following" "$LOG" | head -60 || true
+              echo "--- 最后 50 行 ---"
+              tail -50 "$LOG"
+            else
+              echo "没有 build.log"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
