@@ -221,7 +221,7 @@ class MainActivity : Activity() {
         }
         if (!Perms.isAccessibilityOn(this)) {
             toast("先把无障碍服务打开")
-            startSafe(Perms.accessibilityIntent(this))
+            startSafe(Perms.accessibilityIntent())
             return
         }
         startForegroundService(Intent(this, OverlayService::class.java))
