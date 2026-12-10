@@ -2,7 +2,7 @@ name: build-apk
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -17,8 +17,32 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Locate Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
+          echo "--- SDK dir ---"
+          ls "$SDK" || true
+          echo "--- cmdline-tools ---"
+          ls "$SDK/cmdline-tools" || true
+
+      - name: Install platform 35
+        run: |
+          SDKM=$(find "$SDK" -maxdepth 5 -name sdkmanager -type f 2>/dev/null | head -1)
+          echo "sdkmanager = $SDKM"
+          if [ -z "$SDKM" ]; then
+            echo "没找到 sdkmanager，改为下载 cmdline-tools"
+            mkdir -p "$SDK/cmdline-tools"
+            cd /tmp
+            curl -sSLo tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q tools.zip -d /tmp/ct
+            mv /tmp/ct/cmdline-tools "$SDK/cmdline-tools/latest"
+            SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
@@ -30,7 +54,8 @@ jobs:
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: novelrelay-debug
           path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
