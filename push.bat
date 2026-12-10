@@ -1,42 +1,47 @@
 @echo off
 chcp 65001 >nul
-setlocal
+setlocal enabledelayedexpansion
+cd /d "%~dp0"
 
 echo ============================================
 echo  番茄接力 - 推送到 GitHub
 echo ============================================
 echo.
-echo 把仓库地址粘进来，形如：
-echo   https://github.com/用户名/仓库名.git
-echo.
-set /p REPOURL=仓库地址：
 
-if "%REPOURL%"=="" (
-    echo 没有输入地址，退出。
-    pause
-    exit /b 1
+git remote get-url origin >nul 2>&1
+if errorlevel 1 (
+    echo 还没有配置仓库地址。
+    set /p REPOURL=粘贴仓库地址（https://...）：
+    git remote add origin "!REPOURL!"
 )
 
-git remote remove origin 2>nul
-git remote add origin "%REPOURL%"
 git branch -M main
 
+:trypush
 echo.
-echo 正在推送，如果弹出浏览器登录窗口，登录一下就行...
+echo 正在推送，如果弹出浏览器登录窗口，登录一次就行...
 echo.
 git push -u origin main
+if errorlevel 1 goto failed
 
-if errorlevel 1 (
-    echo.
-    echo 推送失败。常见原因：
-    echo   1. 地址粘错或仓库不存在
-    echo   2. 仓库不是空的（建的时候勾了 README）
-    echo   3. 没登录 GitHub 账号
-    echo.
-) else (
-    echo.
-    echo 推送成功，去 Actions 页面看编译进度。
-    echo.
+echo.
+echo 推送成功。
+echo 去 Actions 页面看编译进度，跑完在页面底部 Artifacts 下载 APK。
+goto end
+
+:failed
+echo.
+echo 推送失败。通常是这三个原因：
+echo   1. 仓库还没有在网页上点 "Create repository"
+echo   2. 地址不对
+echo   3. 没有登录 GitHub 账号（或登录过期）
+echo.
+set /p NEWURL=地址不对就粘新地址，直接回车退出：
+if not "!NEWURL!"=="" (
+    git remote set-url origin "!NEWURL!"
+    goto trypush
 )
 
+:end
+echo.
 pause
