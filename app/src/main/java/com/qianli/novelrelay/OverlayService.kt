@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -27,13 +26,20 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
 
+/**
+ * 悬浮球 + 面板，用两个独立的 overlay 窗口。
+ * 分开是因为 WRAP_CONTENT 的单个窗口在切换子 View 显隐时不会重算尺寸，
+ * 面板会被裁掉，表现成"点了没反应"。
+ */
 class OverlayService : Service() {
 
     private lateinit var wm: WindowManager
-    private lateinit var lp: WindowManager.LayoutParams
-    private lateinit var container: LinearLayout
-    private lateinit var panel: LinearLayout
     private lateinit var ball: TextView
+    private lateinit var ballLp: WindowManager.LayoutParams
+    private lateinit var panel: LinearLayout
+    private lateinit var panelLp: WindowManager.LayoutParams
+
+    private var panelShown = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile
@@ -45,7 +51,9 @@ class OverlayService : Service() {
         super.onCreate()
         Logs.init(this)
         startForegroundCompat()
-        buildOverlay()
+        wm = getSystemService(WindowManager::class.java)
+        buildBall()
+        buildPanel()
         Logs.i("悬浮球已启动")
     }
 
@@ -53,8 +61,9 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        hidePanel()
         try {
-            wm.removeView(container)
+            wm.removeView(ball)
         } catch (_: Throwable) {
         }
         Logs.i("悬浮球已停止")
@@ -79,36 +88,43 @@ class OverlayService : Service() {
         }
     }
 
-    private fun buildOverlay() {
-        wm = getSystemService(WindowManager::class.java)
-        container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+    private fun buildBall() {
+        ball = TextView(this).apply {
+            text = "番"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFFC8352B.toInt())
+                setStroke(dp(2), 0x66FFFFFF)
+            }
         }
+        ballLp = WindowManager.LayoutParams(
+            dp(56), dp(56),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(20)
+            y = dp(760)
+        }
+        wm.addView(ball, ballLp)
+        attachTouch()
+    }
+
+    private fun buildPanel() {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
+            setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         panel.addView(panelButton("导入并开听") { startScript(true) })
         panel.addView(panelButton("只开听") { startScript(false) })
         panel.addView(panelButton("转储当前界面") { dumpCurrent() })
 
-        ball = TextView(this).apply {
-            text = "番"
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFFC8352B.toInt())
-                setStroke(dp(2), 0x55FFFFFF)
-            }
-        }
-
-        container.addView(panel)
-        container.addView(ball, LinearLayout.LayoutParams(dp(54), dp(54)))
-
-        lp = WindowManager.LayoutParams(
+        panelLp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -117,11 +133,7 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(16)
-            y = dp(260)
         }
-        wm.addView(container, lp)
-        attachTouch()
     }
 
     private fun attachTouch() {
@@ -136,8 +148,8 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX
                     downY = e.rawY
-                    startX = lp.x
-                    startY = lp.y
+                    startX = ballLp.x
+                    startY = ballLp.y
                     moved = false
                 }
 
@@ -146,16 +158,18 @@ class OverlayService : Service() {
                     val dy = e.rawY - downY
                     if (abs(dx) > dp(6) || abs(dy) > dp(6)) moved = true
                     if (moved) {
-                        lp.x = startX + dx.toInt()
-                        lp.y = startY + dy.toInt()
+                        ballLp.x = startX + dx.toInt()
+                        ballLp.y = startY + dy.toInt()
+                        hidePanel()
                         try {
-                            wm.updateViewLayout(container, lp)
+                            wm.updateViewLayout(ball, ballLp)
                         } catch (_: Throwable) {
                         }
                     }
                 }
 
                 MotionEvent.ACTION_UP -> {
+                    Logs.i("球被点击 moved=$moved")
                     if (!moved) togglePanel()
                     v.performClick()
                 }
@@ -165,7 +179,46 @@ class OverlayService : Service() {
     }
 
     private fun togglePanel() {
-        panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        if (panelShown) {
+            hidePanel()
+            return
+        }
+        panelLp.x = ballLp.x + dp(64)
+        panelLp.y = ballLp.y
+        try {
+            wm.addView(panel, panelLp)
+            panelShown = true
+            Logs.i("面板已展开")
+        } catch (t: Throwable) {
+            Logs.i("面板展开失败：${t.message}")
+        }
+    }
+
+    private fun hidePanel() {
+        if (!panelShown) return
+        try {
+            wm.removeView(panel)
+        } catch (_: Throwable) {
+        }
+        panelShown = false
+    }
+
+    private fun panelButton(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        textSize = 13f
+        gravity = Gravity.CENTER
+        setPadding(dp(14), dp(9), dp(14), dp(9))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(0xE6222222.toInt())
+            setStroke(dp(1), 0x66FFFFFF)
+        }
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) }
     }
 
     private fun startScript(full: Boolean) {
@@ -174,7 +227,7 @@ class OverlayService : Service() {
             return
         }
         running = true
-        panel.visibility = View.GONE
+        hidePanel()
         scope.launch {
             var ok = false
             try {
@@ -192,7 +245,7 @@ class OverlayService : Service() {
     }
 
     private fun dumpCurrent() {
-        panel.visibility = View.GONE
+        hidePanel()
         val s = AccessService.ready()
         if (s == null) {
             toast("无障碍服务没开")
@@ -205,24 +258,6 @@ class OverlayService : Service() {
         }
         Logs.i("界面已转储到 dump.txt（${text.lineSequence().count()} 行）")
         toast("已写入 dump.txt")
-    }
-
-    private fun panelButton(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
-        text = label
-        setTextColor(Color.WHITE)
-        textSize = 13f
-        gravity = Gravity.CENTER
-        setPadding(dp(12), dp(8), dp(12), dp(8))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(0xE6222222.toInt())
-            setStroke(dp(1), 0x55FFFFFF)
-        }
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) }
     }
 
     private fun toast(msg: String) {
