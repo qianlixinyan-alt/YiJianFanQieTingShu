@@ -157,7 +157,7 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
-                    if (abs(dx) > dp(6) || abs(dy) > dp(6)) moved = true
+                    if (abs(dx) > dp(14) || abs(dy) > dp(14)) moved = true
                     if (moved) {
                         ballLp.x = startX + dx.toInt()
                         ballLp.y = startY + dy.toInt()
@@ -170,7 +170,7 @@ class OverlayService : Service() {
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    Logs.i("球被点击 moved=$moved")
+                    Logs.i("球被点击 moved=$moved dx=${(e.rawX - downX).toInt()} dy=${(e.rawY - downY).toInt()}")
                     if (!moved) togglePanel()
                     v.performClick()
                 }

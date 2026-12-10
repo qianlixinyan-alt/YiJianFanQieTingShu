@@ -274,14 +274,26 @@ class MainActivity : Activity() {
     }
 
     private fun copyLogs() {
-        val text = readLogs().ifBlank { "(暂无日志)" }
+        val sb = StringBuilder()
+        sb.append("===== relay.log =====\n").append(fileTail("relay.log", 6000, fromEnd = true))
+        sb.append("\n\n===== crash.log =====\n").append(fileTail("crash.log", 4000, fromEnd = true))
+        sb.append("\n\n===== dump.txt =====\n").append(fileTail("dump.txt", 30000, fromEnd = false))
+        val text = sb.toString()
         try {
             val cm = getSystemService(android.content.ClipboardManager::class.java)
             cm.setPrimaryClip(android.content.ClipData.newPlainText("relaylog", text))
-            toast("日志已复制到剪贴板")
+            toast("已复制 ${text.length} 字（含转储）")
         } catch (e: Throwable) {
             toast("复制失败：${e.message}")
         }
+    }
+
+    private fun fileTail(name: String, limit: Int, fromEnd: Boolean): String {
+        val f = File(filesDir, name)
+        if (!f.exists()) return "(无 $name)"
+        val t = f.readTextSafely()
+        if (t.length <= limit) return t
+        return if (fromEnd) t.takeLast(limit) else t.take(limit)
     }
 
     private fun showDump() {
