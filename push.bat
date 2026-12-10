@@ -4,36 +4,19 @@ echo ============================================
 echo  NovelRelay - push to GitHub
 echo ============================================
 echo.
-git remote get-url origin >nul 2>&1
-if errorlevel 1 goto askurl
-
-:trypush
-echo Pushing... a browser window may open for GitHub login.
+git remote remove origin 1>nul 2>nul
+git remote add origin https://github.com/qianlixinyan-alt/YiJianFanQieTingShu.git
+git branch -M main
+echo Remote:
+git remote get-url origin
+echo.
+echo Pushing... a browser window should open. Please log in there.
 echo.
 git push -u origin main
-if errorlevel 1 goto failed
 echo.
-echo OK. Check the Actions tab on GitHub to see the build.
-goto end
-
-:askurl
-echo No remote configured yet.
-set /p REPOURL=Repo URL: 
-git remote add origin "%REPOURL%"
-goto trypush
-
-:failed
+echo Exit code: %errorlevel%
 echo.
-echo Push failed. Check these:
-echo   1. Repo exists (you clicked Create repository)
-echo   2. URL is correct
-echo   3. You are logged in to GitHub
-echo.
-set /p NEWURL=New URL, or press Enter to quit: 
-if "%NEWURL%"=="" goto end
-git remote set-url origin "%NEWURL%"
-goto trypush
-
-:end
+echo If a branch line or "Everything up-to-date" appeared above, it worked.
+echo Then open the Actions tab on GitHub to watch the build.
 echo.
 pause
