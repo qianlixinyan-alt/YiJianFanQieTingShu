@@ -90,6 +90,76 @@ class Runner(private val ctx: Context) {
         return s.findExact("书城") != null
     }
 
+    // ---------------- PixEz 导出 ----------------
+
+    /**
+     * 顶部右侧三个按钮都是 Compose 的无字按钮，id 也全空。
+     * 从最右开始逐个试，直到弹出含「导出」的菜单。
+     */
+    private suspend fun openExportMenu(): Boolean {
+        val s = AccessService.ready() ?: return false
+        val spots = listOf(
+            0.9667f to 0.0451f,
+            0.9f to 0.0451f,
+            0.8333f to 0.0451f
+        )
+        for ((rx, ry) in spots) {
+            Logs.i("· 试顶部按钮 ($rx, $ry)")
+            s.tapRatio(rx, ry)
+            delay(900)
+            if (await(2500) { AccessService.ready()?.findExact("导出") != null }) {
+                Logs.i("✓ 菜单已弹出")
+                return true
+            }
+            s.tapRatio(rx, ry) // 关掉可能误开的其他弹层
+            delay(600)
+        }
+        Logs.i("✗ 三个顶部按钮都没弹出含「导出」的菜单")
+        return false
+    }
+
+    /** 等新文件落盘：保存对话框点完「保存」后文件是异步写的，不能立刻读 */
+    private suspend fun waitNewFile(beforeM: Long, beforeN: String?, timeoutMs: Long): Boolean {
+        val ok = await(timeoutMs) {
+            val f = Store.newestTxt(ctx) ?: return@await false
+            f.lastModified() > beforeM || f.name != beforeN
+        }
+        val now = Store.newestTxt(ctx)
+        Logs.i(if (ok) "✓ 新文件已落盘：${now?.name}" else "✗ 等不到新文件，当前最新=${now?.name}")
+        return ok
+    }
+
+    /**
+     * 从 PixEz 当前页导出 → 等落盘 → 接着走番茄的导入并开听。
+     * 前置条件：PixEz 停在那本小说的页面（脚本没法知道你要导哪本）。
+     */
+    suspend fun exportAndPlay(): Boolean {
+        val s = AccessService.ready()
+        if (s == null) {
+            Logs.i("✗ 无障碍服务未连接")
+            return false
+        }
+        Logs.i("—— 前台包名=${s.foregroundPackage()}")
+        if (Store.treeUri(ctx) == null) {
+            Logs.i("✗ 还没选小说目录，导出后无法定位文件")
+            return false
+        }
+        val before = Store.newestTxt(ctx)
+        val beforeM = before?.lastModified() ?: 0L
+        val beforeN = before?.name
+        Logs.i("—— 导出前最新文件：$beforeN")
+
+        if (!openExportMenu()) return false
+        if (!clickText("导出", 6000)) return false
+        delay(1500)
+        if (!clickText("保存", 9000)) {
+            Logs.i("✗ 保存对话框里没找到「保存」")
+            return false
+        }
+        if (!waitNewFile(beforeM, beforeN, 40000)) return false
+        return importAndPlay()
+    }
+
     // ---------------- 捷径：把文件直接扔给番茄 ----------------
 
     private suspend fun tryDirectShare(): Boolean {
