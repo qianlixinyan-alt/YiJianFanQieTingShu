@@ -35,6 +35,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // 有 WRITE_SECURE_SETTINGS 的话，发现无障碍被系统关掉就自动写回去
+        if (!Perms.isAccessibilityOn(this) && AccessibilityFix.canWrite(this)) {
+            if (AccessibilityFix.enable(this)) {
+                toast("无障碍服务已自动恢复")
+            }
+        }
         refresh()
         showLog(readLogs())
     }
@@ -71,6 +77,7 @@ class MainActivity : Activity() {
         addRow("dir", "小说目录", "选择") { pickDirectory() }
         addRow("pkg", "番茄包名", "修改") { editReaderPkg() }
         addRow("ball", "悬浮球", "启动") { toggleBall() }
+        addRow("accfix", "无障碍自恢复", "说明") { showGrantHelp() }
 
         root.addView(TextView(this).apply {
             text = "调试"
@@ -169,6 +176,8 @@ class MainActivity : Activity() {
         rowTexts["pkg"]?.text = "番茄包名　${Store.readerPkg(this)}"
         rowTexts["ball"]?.text = "悬浮球　${if (BallManager.alive) "✓ 显示中" else "✗ 未显示（打开 PixEz 会自动出现）"}"
         rowButtons["ball"]?.text = if (BallManager.alive) "停止" else "启动"
+        rowTexts["accfix"]?.text =
+            "无障碍自恢复　${if (AccessibilityFix.canWrite(this)) "✓ 已授权" else "✗ 未授权"}"
     }
 
     private fun pickDirectory() {
@@ -210,6 +219,39 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("取消", null)
             .show()
+    }
+
+    private fun showGrantHelp() {
+        val granted = AccessibilityFix.canWrite(this)
+        val msg = if (granted) {
+            "已授权。以后无障碍服务被系统关掉时，打开本 App 会自动写回去。"
+        } else {
+            "安卓不允许应用自己开启无障碍服务，必须用 adb 一次性授权：\n\n" +
+                AccessibilityFix.grantCommand() + "\n\n" +
+                "授权后本 App 就能自己恢复被系统关掉的无障碍服务。\n\n" +
+                "没电脑的话，也可以在平板上装 LADB（本地 adb），用无线调试连上后执行上面这条命令。"
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("无障碍自恢复")
+            .setMessage(msg)
+            .setPositiveButton("知道了", null)
+            .apply {
+                if (!granted) {
+                    setNeutralButton("复制命令") { _, _ ->
+                        copyText(AccessibilityFix.grantCommand())
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun copyText(text: String) {
+        try {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("cmd", text))
+            toast("已复制")
+        } catch (_: Throwable) {
+        }
     }
 
     private fun toggleBall() {
