@@ -256,7 +256,10 @@ class Runner(private val ctx: Context) {
 
     // ---------------- 开听 ----------------
 
-    /** 阅读页 → 唤出工具栏 → 设置 → 开启自动阅读 */
+    /**
+     * 阅读页 → 唤出工具栏 → 点右侧那个圆形「听」按钮。
+     * 注意：「设置」里的「开启自动阅读」是自动翻页，不是听书，别点。
+     */
     suspend fun playSteps(): Boolean {
         val s = AccessService.ready()
         if (s == null) {
@@ -266,13 +269,25 @@ class Runner(private val ctx: Context) {
         if (s.findExact("目录") == null) {
             Logs.i("· 点击屏幕中心唤出工具栏")
             s.tapRatio(0.5f, 0.5f)
-            delay(900)
+            delay(1000)
         }
-        if (!clickText("设置", 6000)) return false
-        delay(700)
-        if (!clickText("开启自动阅读", 6000)) return false
-        delay(900)
-        Logs.i("✓ 已点开「开启自动阅读」")
+
+        if (await(3000) { AccessService.ready()?.clickExact("听书") == true }) {
+            Logs.i("✓ 点击「听书」")
+        } else if (await(2000) { AccessService.ready()?.clickExact("听") == true }) {
+            Logs.i("✓ 点击「听」")
+        } else {
+            Logs.i("· 没找到「听」节点，按坐标点右侧圆形按钮 (0.966, 0.787)")
+            s.tapRatio(0.966f, 0.787f)
+        }
+        delay(1800)
+
+        val panel = await(3000) {
+            val svc = AccessService.ready() ?: return@await false
+            svc.findContains("倍速") != null || svc.findContains("语速") != null ||
+                svc.findContains("定时") != null || svc.findContains("暂停") != null
+        }
+        Logs.i(if (panel) "✓ 听书面板已出现" else "· 没检测到听书面板，请人工确认是否开始朗读")
         return true
     }
 
