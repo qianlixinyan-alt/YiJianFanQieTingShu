@@ -24,7 +24,21 @@ class AccessService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    /**
+     * 连带启动：无障碍服务本来就一直在跑，靠它监听前台应用。
+     * 一旦 PixEz 到前台就把悬浮球摆出来，用户不必再手动打开本 App。
+     */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg != PIXEZ_PKG || BallManager.alive) return
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            Logs.i("检测到 PixEz，但没有悬浮窗权限，跳过显示")
+            return
+        }
+        Logs.i("检测到 PixEz 到前台，自动显示悬浮球")
+        BallManager.show(this)
+    }
 
     override fun onInterrupt() = Unit
 
@@ -226,6 +240,9 @@ class AccessService : AccessibilityService() {
     }
 
     companion object {
+        /** PixEz 的包名，用来判断"该不该把悬浮球摆出来" */
+        const val PIXEZ_PKG = "com.perol.pixez"
+
         @Volatile
         private var instance: AccessService? = null
 

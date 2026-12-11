@@ -49,7 +49,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF1B1B1B.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "PixEz 打开小说 → 点悬浮球 → 自动导出并开始朗读"
+            text = "打开 PixEz 会自动出现悬浮球，点它即导出并开始朗读"
             textSize = 13f
             setTextColor(0xFF777777.toInt())
             setPadding(0, dp(4), 0, dp(14))
@@ -69,6 +69,7 @@ class MainActivity : Activity() {
         }
         addRow("dir", "小说目录", "选择") { pickDirectory() }
         addRow("pkg", "番茄包名", "修改") { editReaderPkg() }
+        addRow("ball", "悬浮球", "启动") { startOverlay() }
 
         root.addView(TextView(this).apply {
             text = "启动"
@@ -176,6 +177,7 @@ class MainActivity : Activity() {
         val seg = Store.treeUri(this)?.lastPathSegment?.substringAfterLast(':')
         rowTexts["dir"]?.text = "小说目录　${seg ?: "✗ 未选择"}"
         rowTexts["pkg"]?.text = "番茄包名　${Store.readerPkg(this)}"
+        rowTexts["ball"]?.text = "悬浮球　${if (BallManager.alive) "✓ 显示中" else "✗ 未显示（打开 PixEz 会自动出现）"}"
     }
 
     private fun pickDirectory() {
