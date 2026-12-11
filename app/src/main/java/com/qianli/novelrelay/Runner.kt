@@ -96,6 +96,15 @@ class Runner(private val ctx: Context) {
      * 顶部右侧三个按钮都是 Compose 的无字按钮，id 也全空。
      * 从最右开始逐个试，直到弹出含「导出」的菜单。
      */
+    /**
+     * PixEz 首页/推荐流的特征：底部导航每个按钮的 desc 都带「第 N 个标签，共 5 个」。
+     * 小说详情页没有这个底栏。
+     */
+    private fun isPixezFeed(): Boolean {
+        val s = AccessService.ready() ?: return false
+        return s.findContains("标签，共 5 个") != null || s.findContains("Pull to load") != null
+    }
+
     private suspend fun openExportMenu(): Boolean {
         val spots = listOf(
             0.9667f to 0.0451f,
@@ -153,6 +162,11 @@ class Runner(private val ctx: Context) {
             return false
         }
         Logs.i("—— 前台包名=${s.foregroundPackage()}")
+        if (isPixezFeed()) {
+            Logs.i("✗ 现在停在 PixEz 首页推荐流，顶部没有导出按钮")
+            Logs.i("✗ 请先点开那本小说，进到小说页面，再点「导出并开听」")
+            return false
+        }
         if (Store.treeUri(ctx) == null) {
             Logs.i("✗ 还没选小说目录，导出后无法定位文件")
             return false
