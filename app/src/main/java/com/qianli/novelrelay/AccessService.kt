@@ -60,6 +60,22 @@ class AccessService : AccessibilityService() {
         return list
     }
 
+    /**
+     * 递归收集整棵树的节点。
+     * 为什么要自己走：findAccessibilityNodeInfosByText 只匹配 text，不匹配 contentDescription，
+     * 而 Compose 控件（PixEz）几乎全部把文字放在 contentDescription 里。
+     */
+    private fun collectAll(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
+        fun walk(n: AccessibilityNodeInfo?, d: Int) {
+            if (n == null || d > 40 || out.size >= 5000) return
+            out.add(n)
+            for (i in 0 until n.childCount) walk(n.getChild(i), d + 1)
+        }
+        walk(root, 0)
+        return out
+    }
+
     /** 精确匹配 text 或 contentDescription，避免「更多设置」误命中「设置」 */
     fun findExact(text: String): AccessibilityNodeInfo? {
         val want = text.trim()
@@ -69,11 +85,17 @@ class AccessService : AccessibilityService() {
             } catch (_: Throwable) {
                 emptyList()
             }
-            val hit = nodes.firstOrNull {
+            val fast = nodes.firstOrNull {
                 it.text?.toString()?.trim() == want ||
                     it.contentDescription?.toString()?.trim() == want
             }
-            if (hit != null) return hit
+            if (fast != null) return fast
+
+            val slow = collectAll(root).firstOrNull {
+                it.text?.toString()?.trim() == want ||
+                    it.contentDescription?.toString()?.trim() == want
+            }
+            if (slow != null) return slow
         }
         return null
     }
@@ -86,6 +108,12 @@ class AccessService : AccessibilityService() {
                 emptyList()
             }
             nodes.firstOrNull()?.let { return it }
+
+            val slow = collectAll(root).firstOrNull {
+                it.text?.toString()?.contains(text) == true ||
+                    it.contentDescription?.toString()?.contains(text) == true
+            }
+            if (slow != null) return slow
         }
         return null
     }
