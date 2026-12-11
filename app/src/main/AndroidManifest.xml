@@ -35,6 +35,17 @@
         </activity>
 
         <service
+            android:name=".QuickTile"
+            android:exported="true"
+            android:icon="@android:drawable/ic_media_play"
+            android:label="一键听书"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".OverlayService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

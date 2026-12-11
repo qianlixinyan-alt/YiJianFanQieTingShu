@@ -82,3 +82,13 @@ jobs:
           name: novelrelay-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
+
+      - name: Publish release asset
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: 番茄一键听书 · 最新构建
+          body: "commit ${{ github.sha }}"
+          files: app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
