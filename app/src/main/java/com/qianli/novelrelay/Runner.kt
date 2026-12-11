@@ -110,6 +110,9 @@ class Runner(private val ctx: Context) {
         val s = AccessService.ready() ?: return false
         // 第一次：直接点右上角（详情页那种，按钮本来就在）
         s.tapRatio(0.9667f, 0.0451f)
+        delay(1800)
+        saveDump()
+        Logs.i("· 首次点击后已立刻转储 dump.txt（含所有窗口）")
         if (await(4000) { AccessService.ready()?.findExact("导出") != null }) {
             Logs.i("✓ 菜单已弹出")
             return true
