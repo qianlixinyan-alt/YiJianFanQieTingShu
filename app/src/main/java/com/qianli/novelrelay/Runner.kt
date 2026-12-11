@@ -101,37 +101,17 @@ class Runner(private val ctx: Context) {
         return s.findContains("标签，共 5 个") != null || s.findContains("Pull to load") != null
     }
 
-    /**
-     * 打开导出菜单。两种页面形态都覆盖：
-     * 详情页工具栏本来就可见，直接点右上角；
-     * 阅读页工具栏是隐藏的，需要先点屏幕中心唤出来。
-     */
+    /** 点右上角那个按钮弹面板。PixEz 阅读页点屏幕中心没有任何反应，所以不走那条路。 */
     private suspend fun openExportMenu(): Boolean {
         val s = AccessService.ready() ?: return false
-        // 第一次：直接点右上角（详情页那种，按钮本来就在）
+        Logs.i("· 点右上角按钮 (0.9667, 0.0451)")
         s.tapRatio(0.9667f, 0.0451f)
-        delay(1800)
-        saveDump()
-        Logs.i("· 首次点击后已立刻转储 dump.txt（含所有窗口）")
+        delay(1500)
         if (await(4000) { AccessService.ready()?.findExact("导出") != null }) {
             Logs.i("✓ 菜单已弹出")
             return true
         }
-        // 第二次：先点屏幕中心唤出工具栏，工具栏里可能直接就有「导出」
-        Logs.i("· 没出现菜单，先点屏幕中心唤出工具栏")
-        s.tapRatio(0.5f, 0.5f)
-        delay(1200)
-        if (await(2500) { AccessService.ready()?.findExact("导出") != null }) {
-            Logs.i("✓ 工具栏里直接有「导出」")
-            return true
-        }
-        Logs.i("· 工具栏里没有，再点右上角试一次")
-        s.tapRatio(0.9667f, 0.0451f)
-        if (await(4000) { AccessService.ready()?.findExact("导出") != null }) {
-            Logs.i("✓ 菜单已弹出（唤出工具栏后）")
-            return true
-        }
-        Logs.i("✗ 两次都没出现「导出」，自动转储当前所有窗口")
+        Logs.i("✗ 没出现「导出」，转储现场")
         saveDump()
         return false
     }
