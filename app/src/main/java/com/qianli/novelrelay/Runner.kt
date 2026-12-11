@@ -97,25 +97,38 @@ class Runner(private val ctx: Context) {
      * 从最右开始逐个试，直到弹出含「导出」的菜单。
      */
     private suspend fun openExportMenu(): Boolean {
-        val s = AccessService.ready() ?: return false
         val spots = listOf(
             0.9667f to 0.0451f,
             0.9f to 0.0451f,
             0.8333f to 0.0451f
         )
-        for ((rx, ry) in spots) {
-            Logs.i("· 试顶部按钮 ($rx, $ry)")
-            s.tapRatio(rx, ry)
-            delay(900)
-            if (await(2500) { AccessService.ready()?.findExact("导出") != null }) {
+        for ((idx, spot) in spots.withIndex()) {
+            val s = AccessService.ready() ?: return false
+            if (idx > 0) {
+                s.globalBack()
+                delay(800)
+            }
+            Logs.i("· 试顶部按钮 (${spot.first}, ${spot.second})")
+            s.tapRatio(spot.first, spot.second)
+            if (await(5000) { AccessService.ready()?.findExact("导出") != null }) {
                 Logs.i("✓ 菜单已弹出")
                 return true
             }
-            s.tapRatio(rx, ry) // 关掉可能误开的其他弹层
-            delay(600)
+            Logs.i("· 这个位置没出现「导出」")
         }
-        Logs.i("✗ 三个顶部按钮都没弹出含「导出」的菜单")
+        Logs.i("✗ 三个位置都没出现「导出」，自动转储当前所有窗口")
+        saveDump()
         return false
+    }
+
+    private fun saveDump() {
+        val s = AccessService.ready() ?: return
+        try {
+            java.io.File(ctx.filesDir, "dump.txt").writeText(s.dumpTree())
+            Logs.i("界面已写入 dump.txt（点 App 里「复制日志」即可带出来）")
+        } catch (t: Throwable) {
+            Logs.i("转储失败：${t.message}")
+        }
     }
 
     /** 等新文件落盘：保存对话框点完「保存」后文件是异步写的，不能立刻读 */
