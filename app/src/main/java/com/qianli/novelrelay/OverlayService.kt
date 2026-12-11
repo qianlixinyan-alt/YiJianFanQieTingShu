@@ -122,8 +122,6 @@ class OverlayService : Service() {
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         panel.addView(panelButton("导出并开听") { startScript("export") })
-        panel.addView(panelButton("导入并开听") { startScript("import") })
-        panel.addView(panelButton("只开听") { startScript("play") })
         panel.addView(panelButton("转储当前界面") { dumpCurrent() })
 
         panelLp = WindowManager.LayoutParams(
@@ -237,8 +235,7 @@ class OverlayService : Service() {
                 val r = Runner(this@OverlayService)
                 ok = when (mode) {
                     "export" -> r.exportAndPlay()
-                    "import" -> r.importAndPlay()
-                    else -> r.playOnly()
+                    else -> r.importAndPlay()
                 }
             } catch (t: Throwable) {
                 Logs.i("异常：${t.message}")
