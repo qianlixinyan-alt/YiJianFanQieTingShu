@@ -23,6 +23,7 @@ class MainActivity : Activity() {
     private lateinit var rowsBox: LinearLayout
     private lateinit var logView: TextView
     private val rowTexts = HashMap<String, TextView>()
+    private val rowButtons = HashMap<String, Button>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,27 +70,14 @@ class MainActivity : Activity() {
         }
         addRow("dir", "小说目录", "选择") { pickDirectory() }
         addRow("pkg", "番茄包名", "修改") { editReaderPkg() }
-        addRow("ball", "悬浮球", "启动") { startOverlay() }
+        addRow("ball", "悬浮球", "启动") { toggleBall() }
 
         root.addView(TextView(this).apply {
-            text = "启动"
+            text = "调试"
             textSize = 13f
             setTextColor(0xFF999999.toInt())
             setPadding(0, dp(18), 0, dp(6))
         })
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(Button(this).apply {
-            text = "启动悬浮球"
-            setOnClickListener { startOverlay() }
-        })
-        row1.addView(Button(this).apply {
-            text = "停止"
-            setOnClickListener {
-                stopService(Intent(this@MainActivity, OverlayService::class.java))
-                toast("已停止")
-            }
-        })
-        root.addView(row1)
 
         root.addView(TextView(this).apply {
             text = "调试"
@@ -161,11 +149,13 @@ class MainActivity : Activity() {
             setTextColor(0xFF222222.toInt())
         }
         row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(Button(this).apply {
+        val btn = Button(this).apply {
             text = actionLabel
             textSize = 12f
             setOnClickListener { action() }
-        })
+        }
+        row.addView(btn)
+        rowButtons[key] = btn
         rowTexts[key] = t
         rowsBox.addView(row)
     }
@@ -178,6 +168,7 @@ class MainActivity : Activity() {
         rowTexts["dir"]?.text = "小说目录　${seg ?: "✗ 未选择"}"
         rowTexts["pkg"]?.text = "番茄包名　${Store.readerPkg(this)}"
         rowTexts["ball"]?.text = "悬浮球　${if (BallManager.alive) "✓ 显示中" else "✗ 未显示（打开 PixEz 会自动出现）"}"
+        rowButtons["ball"]?.text = if (BallManager.alive) "停止" else "启动"
     }
 
     private fun pickDirectory() {
@@ -219,6 +210,17 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("取消", null)
             .show()
+    }
+
+    private fun toggleBall() {
+        if (BallManager.alive) {
+            stopService(Intent(this, OverlayService::class.java))
+            BallManager.hide()
+            toast("悬浮球已停止")
+        } else {
+            startOverlay()
+        }
+        refresh()
     }
 
     private fun startOverlay() {

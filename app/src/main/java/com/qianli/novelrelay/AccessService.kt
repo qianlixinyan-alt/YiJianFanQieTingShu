@@ -31,13 +31,23 @@ class AccessService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg != PIXEZ_PKG || BallManager.alive) return
-        if (!android.provider.Settings.canDrawOverlays(this)) {
-            Logs.i("检测到 PixEz，但没有悬浮窗权限，跳过显示")
+
+        if (pkg == PIXEZ_PKG) {
+            BallManager.cancelHide()
+            if (BallManager.alive) return
+            if (!android.provider.Settings.canDrawOverlays(this)) {
+                Logs.i("检测到 PixEz，但没有悬浮窗权限，跳过显示")
+                return
+            }
+            Logs.i("检测到 PixEz 到前台，自动显示悬浮球")
+            BallManager.show(this)
             return
         }
-        Logs.i("检测到 PixEz 到前台，自动显示悬浮球")
-        BallManager.show(this)
+
+        // 切到别的应用：60 秒后收球（番茄在播放时也会收，但番茄自己有播放控制条）
+        if (BallManager.alive) {
+            BallManager.scheduleHide(this, 60_000L)
+        }
     }
 
     override fun onInterrupt() = Unit
@@ -175,6 +185,45 @@ class AccessService : AccessibilityService() {
     fun tapExact(text: String): Boolean {
         val n = findExact(text) ?: return false
         return tapBounds(n)
+    }
+
+    /**
+     * 找阅读页右侧那个圆形浮动按钮（番茄的「听」）。
+     * 用几何特征定位而不是写死坐标：右半屏、可点击、接近正方形、尺寸合理，取最靠右的那个。
+     * 这样横屏竖屏都不用另配坐标。
+     */
+    fun tapRightFloatingButton(): Boolean {
+        val dm = resources.displayMetrics
+        val sw = dm.widthPixels.toFloat()
+        val sh = dm.heightPixels.toFloat()
+        val minSide = 50 * dm.density
+        val maxSide = 170 * dm.density
+        var best: AccessibilityNodeInfo? = null
+        var bestX = -1f
+        for (root in rootsOrdered()) {
+            for (n in collectAll(root)) {
+                if (!n.isClickable) continue
+                val r = android.graphics.Rect()
+                n.getBoundsInScreen(r)
+                if (r.width() <= 0 || r.height() <= 0) continue
+                val cx = r.exactCenterX()
+                val cy = r.exactCenterY()
+                if (cx < sw * 0.80f) continue
+                if (cy < sh * 0.40f || cy > sh * 0.97f) continue
+                val w = r.width().toFloat()
+                val h = r.height().toFloat()
+                if (w < minSide || w > maxSide) continue
+                val shape = w / h
+                if (shape < 0.75f || shape > 1.35f) continue
+                Logs.i("候选浮动按钮 @${cx.toInt()},${cy.toInt()} ${r.width()}x${r.height()}")
+                if (cx > bestX) {
+                    bestX = cx
+                    best = n
+                }
+            }
+        }
+        val node = best ?: return false
+        return tapBounds(node)
     }
 
     /** 节点本身不可点击时，向上找最近的 clickable 祖先 */

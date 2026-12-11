@@ -276,8 +276,10 @@ class Runner(private val ctx: Context) {
             Logs.i("✓ 点击「听书」")
         } else if (await(2000) { AccessService.ready()?.clickExact("听") == true }) {
             Logs.i("✓ 点击「听」")
+        } else if (s.tapRightFloatingButton()) {
+            Logs.i("✓ 点击右侧浮动按钮（几何定位）")
         } else {
-            Logs.i("· 没找到「听」节点，按坐标点右侧圆形按钮 (0.966, 0.787)")
+            Logs.i("· 几何定位也没找到，按比例坐标兜底 (0.966, 0.787)")
             s.tapRatio(0.966f, 0.787f)
         }
         delay(1800)

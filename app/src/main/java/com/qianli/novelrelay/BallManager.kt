@@ -11,7 +11,9 @@ import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -36,6 +38,33 @@ object BallManager {
 
     @Volatile
     var alive = false
+
+    private var hideJob: Job? = null
+
+    /** 回到 PixEz 时取消收球计时 */
+    fun cancelHide() {
+        hideJob?.cancel()
+        hideJob = null
+    }
+
+    /** 离开 PixEz 后延迟收球；脚本正在跑时不收 */
+    fun scheduleHide(context: Context, delayMs: Long) {
+        if (hideJob != null) return
+        hideJob = scope.launch {
+            delay(delayMs)
+            if (!running) {
+                Logs.i("离开 PixEz 超过 ${delayMs / 1000} 秒，收起悬浮球")
+                hide()
+                try {
+                    context.applicationContext.stopService(
+                        android.content.Intent(context.applicationContext, OverlayService::class.java)
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+            hideJob = null
+        }
+    }
 
     fun show(context: Context) {
         if (alive) return
