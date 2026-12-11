@@ -93,42 +93,42 @@ class Runner(private val ctx: Context) {
     // ---------------- PixEz 导出 ----------------
 
     /**
-     * 顶部右侧三个按钮都是 Compose 的无字按钮，id 也全空。
-     * 从最右开始逐个试，直到弹出含「导出」的菜单。
-     */
-    /**
-     * PixEz 首页/推荐流的特征：底部导航每个按钮的 desc 都带「第 N 个标签，共 5 个」。
-     * 小说详情页没有这个底栏。
+     * PixEz 首页/推荐流的特征：底部导航按钮的 desc 带「第 N 个标签，共 5 个」，
+     * 或者页面上还有下拉刷新头。小说页面没有这两样。
      */
     private fun isPixezFeed(): Boolean {
         val s = AccessService.ready() ?: return false
         return s.findContains("标签，共 5 个") != null || s.findContains("Pull to load") != null
     }
 
+    /**
+     * 打开导出菜单。两种页面形态都覆盖：
+     * 详情页工具栏本来就可见，直接点右上角；
+     * 阅读页工具栏是隐藏的，需要先点屏幕中心唤出来。
+     */
     private suspend fun openExportMenu(): Boolean {
-        val spots = listOf(
-            0.9667f to 0.0451f,
-            0.9f to 0.0451f,
-            0.8333f to 0.0451f
-        )
-        for ((idx, spot) in spots.withIndex()) {
-            val s = AccessService.ready() ?: return false
-            if (idx > 0) {
-                s.globalBack()
-                delay(800)
-            }
-            Logs.i("· 试顶部按钮 (${spot.first}, ${spot.second})")
-            s.tapRatio(spot.first, spot.second)
-            if (await(5000) { AccessService.ready()?.findExact("导出") != null }) {
-                Logs.i("✓ 菜单已弹出")
-                return true
-            }
-            Logs.i("· 这个位置没出现「导出」")
+        val s = AccessService.ready() ?: return false
+        // 第一次：直接点右上角（详情页那种，按钮本来就在）
+        s.tapRatio(0.9667f, 0.0451f)
+        if (await(4000) { AccessService.ready()?.findExact("导出") != null }) {
+            Logs.i("✓ 菜单已弹出")
+            return true
         }
-        Logs.i("✗ 三个位置都没出现「导出」，自动转储当前所有窗口")
+        // 第二次：先点屏幕中心唤出工具栏，再点右上角（阅读页那种）
+        Logs.i("· 没出现菜单，先点屏幕中心唤出工具栏再试")
+        s.tapRatio(0.5f, 0.5f)
+        delay(1000)
+        s.tapRatio(0.9667f, 0.0451f)
+        if (await(4000) { AccessService.ready()?.findExact("导出") != null }) {
+            Logs.i("✓ 菜单已弹出（唤出工具栏后）")
+            return true
+        }
+        Logs.i("✗ 两次都没出现「导出」，自动转储当前所有窗口")
         saveDump()
         return false
     }
+
+
 
     private fun saveDump() {
         val s = AccessService.ready() ?: return
