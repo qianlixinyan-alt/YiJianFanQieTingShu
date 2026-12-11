@@ -117,10 +117,15 @@ class Runner(private val ctx: Context) {
             Logs.i("✓ 菜单已弹出")
             return true
         }
-        // 第二次：先点屏幕中心唤出工具栏，再点右上角（阅读页那种）
-        Logs.i("· 没出现菜单，先点屏幕中心唤出工具栏再试")
+        // 第二次：先点屏幕中心唤出工具栏，工具栏里可能直接就有「导出」
+        Logs.i("· 没出现菜单，先点屏幕中心唤出工具栏")
         s.tapRatio(0.5f, 0.5f)
-        delay(1000)
+        delay(1200)
+        if (await(2500) { AccessService.ready()?.findExact("导出") != null }) {
+            Logs.i("✓ 工具栏里直接有「导出」")
+            return true
+        }
+        Logs.i("· 工具栏里没有，再点右上角试一次")
         s.tapRatio(0.9667f, 0.0451f)
         if (await(4000) { AccessService.ready()?.findExact("导出") != null }) {
             Logs.i("✓ 菜单已弹出（唤出工具栏后）")
