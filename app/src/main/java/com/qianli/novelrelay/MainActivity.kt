@@ -41,8 +41,21 @@ class MainActivity : Activity() {
                 toast("无障碍服务已自动恢复")
             }
         }
+        autoStartBall()
         refresh()
         showLog(readLogs())
+    }
+
+    /** 权限齐了就把悬浮球直接摆出来，不用再点「启动」 */
+    private fun autoStartBall() {
+        if (BallManager.alive) return
+        if (!Perms.canOverlay(this) || !Perms.isAccessibilityOn(this)) return
+        try {
+            startForegroundService(Intent(this, OverlayService::class.java))
+            Logs.i("权限已齐，自动启动悬浮球")
+        } catch (t: Throwable) {
+            Logs.i("自动启动悬浮球失败：${t.message}")
+        }
     }
 
     private fun buildUi(): ScrollView {
@@ -78,13 +91,6 @@ class MainActivity : Activity() {
         addRow("pkg", "番茄包名", "修改") { editReaderPkg() }
         addRow("ball", "悬浮球", "启动") { toggleBall() }
         addRow("accfix", "无障碍自恢复", "说明") { showGrantHelp() }
-
-        root.addView(TextView(this).apply {
-            text = "调试"
-            textSize = 13f
-            setTextColor(0xFF999999.toInt())
-            setPadding(0, dp(18), 0, dp(6))
-        })
 
         root.addView(TextView(this).apply {
             text = "调试"
