@@ -14,7 +14,6 @@ import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
@@ -27,19 +26,15 @@ import java.io.File
 import kotlin.math.abs
 
 /**
- * 悬浮球 + 面板，用两个独立的 overlay 窗口。
- * 分开是因为 WRAP_CONTENT 的单个窗口在切换子 View 显隐时不会重算尺寸，
- * 面板会被裁掉，表现成"点了没反应"。
+ * 悬浮球。
+ * 单击 = 直接跑「导出并开听」，没有二级菜单。
+ * 长按（不移动、按住 ≥600ms）= 把当前所有窗口的控件树转储到 dump.txt，排查用。
  */
 class OverlayService : Service() {
 
     private lateinit var wm: WindowManager
     private lateinit var ball: TextView
     private lateinit var ballLp: WindowManager.LayoutParams
-    private lateinit var panel: LinearLayout
-    private lateinit var panelLp: WindowManager.LayoutParams
-
-    private var panelShown = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile
@@ -54,7 +49,6 @@ class OverlayService : Service() {
         startForegroundCompat()
         wm = getSystemService(WindowManager::class.java)
         buildBall()
-        buildPanel()
         Logs.i("悬浮球已启动")
     }
 
@@ -62,7 +56,6 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        hidePanel()
         try {
             wm.removeView(ball)
         } catch (_: Throwable) {
@@ -78,8 +71,8 @@ class OverlayService : Service() {
         )
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("番茄接力运行中")
-            .setContentText("点悬浮球 → 导入并开听")
+            .setContentTitle("番茄一键听书运行中")
+            .setContentText("点悬浮球 = 导出并开听")
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -116,32 +109,13 @@ class OverlayService : Service() {
         attachTouch()
     }
 
-    private fun buildPanel() {
-        panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-        }
-        panel.addView(panelButton("导出并开听") { startScript("export") })
-        panel.addView(panelButton("转储当前界面") { dumpCurrent() })
-
-        panelLp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-        }
-    }
-
     private fun attachTouch() {
         var downX = 0f
         var downY = 0f
         var startX = 0
         var startY = 0
         var moved = false
+        var downTime = 0L
 
         ball.setOnTouchListener { v, e ->
             when (e.actionMasked) {
@@ -151,6 +125,7 @@ class OverlayService : Service() {
                     startX = ballLp.x
                     startY = ballLp.y
                     moved = false
+                    downTime = System.currentTimeMillis()
                 }
 
                 MotionEvent.ACTION_MOVE -> {
@@ -160,7 +135,6 @@ class OverlayService : Service() {
                     if (moved) {
                         ballLp.x = startX + dx.toInt()
                         ballLp.y = startY + dy.toInt()
-                        hidePanel()
                         try {
                             wm.updateViewLayout(ball, ballLp)
                         } catch (_: Throwable) {
@@ -169,8 +143,15 @@ class OverlayService : Service() {
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    Logs.i("球被点击 moved=$moved dx=${(e.rawX - downX).toInt()} dy=${(e.rawY - downY).toInt()}")
-                    if (!moved) togglePanel()
+                    val held = System.currentTimeMillis() - downTime
+                    Logs.i("球被点击 moved=$moved 持续=${held}ms")
+                    if (!moved) {
+                        if (held >= 600) {
+                            dumpCurrent()
+                        } else {
+                            startScript()
+                        }
+                    }
                     v.performClick()
                 }
             }
@@ -178,78 +159,29 @@ class OverlayService : Service() {
         }
     }
 
-    private fun togglePanel() {
-        if (panelShown) {
-            hidePanel()
-            return
-        }
-        panelLp.x = ballLp.x + dp(64)
-        panelLp.y = ballLp.y
-        try {
-            wm.addView(panel, panelLp)
-            panelShown = true
-            Logs.i("面板已展开")
-        } catch (t: Throwable) {
-            Logs.i("面板展开失败：${t.message}")
-        }
-    }
-
-    private fun hidePanel() {
-        if (!panelShown) return
-        try {
-            wm.removeView(panel)
-        } catch (_: Throwable) {
-        }
-        panelShown = false
-    }
-
-    private fun panelButton(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
-        text = label
-        setTextColor(Color.WHITE)
-        textSize = 13f
-        gravity = Gravity.CENTER
-        setPadding(dp(14), dp(9), dp(14), dp(9))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(0xE6222222.toInt())
-            setStroke(dp(1), 0x66FFFFFF)
-        }
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) }
-    }
-
-    private fun startScript(mode: String) {
+    private fun startScript() {
         if (running) {
             toast("还在跑，等一下")
             return
         }
         running = true
-        hidePanel()
-        Logs.i("—— 开始执行：$mode")
+        Logs.i("—— 开始执行：导出并开听")
         scope.launch {
             var ok = false
             try {
-                val r = Runner(this@OverlayService)
-                ok = when (mode) {
-                    "export" -> r.exportAndPlay()
-                    else -> r.importAndPlay()
-                }
+                ok = Runner(this@OverlayService).exportAndPlay()
             } catch (t: Throwable) {
                 Logs.i("异常：${t.message}")
             } finally {
                 running = false
             }
             withContext(Dispatchers.Main) {
-                toast(if (ok) "完成，可去日志确认" else "失败，去 App 看日志")
+                toast(if (ok) "已开始朗读" else "失败，去 App 看日志")
             }
         }
     }
 
     private fun dumpCurrent() {
-        hidePanel()
         val s = AccessService.ready()
         if (s == null) {
             toast("无障碍服务没开")

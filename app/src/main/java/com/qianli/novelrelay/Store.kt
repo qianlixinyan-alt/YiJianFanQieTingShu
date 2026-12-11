@@ -13,6 +13,8 @@ object Store {
     private const val K_TREE = "tree_uri"
     private const val K_READER = "reader_pkg"
     private const val K_LAST = "last_book"
+    private const val K_LAST_FILE = "last_file"
+    private const val K_LAST_MTIME = "last_mtime"
 
     const val DEFAULT_READER = "com.dragon.read"
 
@@ -41,6 +43,18 @@ object Store {
 
     fun setLastBook(ctx: Context, v: String) {
         p(ctx).edit().putString(K_LAST, v).apply()
+    }
+
+    /** 上次导入成功的文件名 / 修改时间，用于判断是否重复导入 */
+    fun lastFileName(ctx: Context): String? = p(ctx).getString(K_LAST_FILE, null)
+
+    fun lastMtime(ctx: Context): Long = p(ctx).getLong(K_LAST_MTIME, -1L)
+
+    fun markImported(ctx: Context, fileName: String, mtime: Long) {
+        p(ctx).edit()
+            .putString(K_LAST_FILE, fileName)
+            .putLong(K_LAST_MTIME, mtime)
+            .apply()
     }
 
     /** 在授权目录里找到修改时间最新的 txt */

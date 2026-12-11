@@ -328,15 +328,25 @@ class Runner(private val ctx: Context) {
         }
         val fileName = f.name ?: return false
         val bookName = fileName.removeSuffix(".txt").removeSuffix(".TXT")
+        val mtime = f.lastModified()
         Logs.i("—— 目标：$fileName")
+
+        // 去重：文件名和修改时间都没变，说明还是上次导进番茄的那一本，不重复导入
+        if (Store.lastFileName(ctx) == fileName && Store.lastMtime(ctx) == mtime) {
+            Logs.i("· 文件没变，跳过导入，直接去番茄打开这本书开听")
+            Store.setLastBook(ctx, bookName)
+            return playOnly()
+        }
 
         if (tryOpenWithFile()) {
             Store.setLastBook(ctx, bookName)
+            Store.markImported(ctx, fileName, mtime)
             return playSteps()
         }
 
         if (tryDirectShare()) {
             Store.setLastBook(ctx, bookName)
+            Store.markImported(ctx, fileName, mtime)
             return playSteps()
         }
 
@@ -378,6 +388,7 @@ class Runner(private val ctx: Context) {
             Logs.i("· 番茄已自动打开该书，直接进入开听")
         }
         Store.setLastBook(ctx, bookName)
+        Store.markImported(ctx, fileName, mtime)
         return playSteps()
     }
 }

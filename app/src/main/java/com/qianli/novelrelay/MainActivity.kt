@@ -44,12 +44,12 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(20), dp(18), dp(24))
         }
         root.addView(TextView(this).apply {
-            text = "番茄接力"
+            text = "番茄一键听书"
             textSize = 22f
             setTextColor(0xFF1B1B1B.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "PixEz 导出 txt → 点悬浮球 → 番茄导入并开听"
+            text = "PixEz 打开小说 → 点悬浮球 → 自动导出并开始朗读"
             textSize = 13f
             setTextColor(0xFF777777.toInt())
             setPadding(0, dp(4), 0, dp(14))
@@ -97,10 +97,6 @@ class MainActivity : Activity() {
             setPadding(0, dp(18), 0, dp(6))
         })
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(Button(this).apply {
-            text = "谁能打开 txt"
-            setOnClickListener { detectTxtApps() }
-        })
         row2.addView(Button(this).apply {
             text = "看转储"
             setOnClickListener { showDump() }
@@ -236,20 +232,6 @@ class MainActivity : Activity() {
         }
         startForegroundService(Intent(this, OverlayService::class.java))
         toast("悬浮球已启动")
-    }
-
-    private fun detectTxtApps() {
-        val i = Intent(Intent.ACTION_VIEW).apply { type = "text/plain" }
-        val list = packageManager.queryIntentActivities(i, 0)
-        if (list.isEmpty()) {
-            Logs.i("检测结果：没有应用声明能打开 text/plain → 直传捷径不可用")
-        } else {
-            list.forEach {
-                Logs.i("可打开 txt：${it.activityInfo.packageName} / ${it.activityInfo.name}")
-            }
-            Logs.i("检测结果：共 ${list.size} 个")
-        }
-        showLog(readLogs())
     }
 
     /** 从磁盘读日志：relay.log 是运行记录，crash.log 是崩溃堆栈 */
